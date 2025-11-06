@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <!-- 基础元数据 -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iron_Grey_的个人主页</title>
+    
+    <!-- 引入Matter.js物理引擎库，用于倒塌效果 -->
+    <script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
+    <style>
+        /* ===== 全局重置和基础样式 ===== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none; /* 全局禁止文字选中 */
+        }
+        
+        /* ===== 页面主体样式 ===== */
+        body {
+            background-color: #f5f5f5;
+            color: #333;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            padding: 20px;
+            cursor: default;
+            overflow-x: hidden;
+        }
+        
+        /* ===== 主容器布局 ===== */
+        .container {
+            display: flex;
+            max-width: 900px;
+            width: 100%;
+            gap: 40px;
+            align-items: center;
+        }
+        
+        /* ===== SVG容器样式 ===== */
+        .svg-container {
+            flex-shrink: 0; /* 防止小人被压缩 */
+            width: 350px; /* 固定宽度 */
+            height: 500px;
+            display: flex;
+            justify-content: center;
+            position: relative;
+        }
+        
+        /* ===== SVG人物图形样式 ===== */
+        .figure {
+            transform-origin: center;
+        }
+        
+        /* ===== 头部组样式（用于点头动画） ===== */
+        .head-group {
+            transform-origin: 172.5px 130px;
+        }
+        
+        /* ===== 标题容器样式 ===== */
+        .title-container {
+            flex-shrink: 0; /* 防止标题区域被压缩 */
+            text-align: right;
+            min-width: 400px; /* 固定最小宽度 */
+        }
+        
+        /* ===== 主标题样式 ===== */
+        .main-title {
+            font-size: 2rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+            white-space: nowrap; /* 强制单行显示 */
+            user-select: none; /* 禁止选中 */
+        }
+        
+        /* ===== 信息链接样式 ===== */
+        .info-link {
+            color: #333 !important;
+            text-decoration: none !important;
+            font-weight: bold;
+            font-size: 1.5rem;
+            display: inline-block;
+            transition: all 0.3s ease;
+            padding: 5px 10px;
+            white-space: nowrap; /* 强制单行显示 */
+            user-select: none; /* 禁止选中 */
+            background-color: #f0f0f0; /* 浅色模式下与背景有些许差异 */
+            border-radius: 0; /* 方角 */
+        }
+        
+        /* ===== 信息链接悬停效果 ===== */
+        .info-link:hover {
+            color: #666 !important;
+            background-color: #e0e0e0;
+            text-decoration: none !important;
+        }
+        
+        /* ===== 帽子飞行动画定义 ===== */
+        /* 帽子飞行动画 - 线性且加速，确保不超出画布 */
+        @keyframes hatFly {
+            0% {
+                transform: translate(0, 0) rotate(0);
+            }
+            25% {
+                transform: translate(10px, -40px) rotate(90deg);
+            }
+            50% {
+                transform: translate(-10px, -60px) rotate(180deg);
+            }
+            75% {
+                transform: translate(5px, -30px) rotate(270deg);
+            }
+            100% {
+                transform: translate(0, 0) rotate(360deg);
+            }
+        }
+        
+        /* ===== 帽子飞行类样式 ===== */
+        .hat-flying {
+            animation: hatFly 1s linear;
+            transform-origin: 175px 85px;
+        }
+        
+        /* ===== 点头动画定义 ===== */
+        /* 点头动画 - 大幅加速，线性，向前下方移动 */
+        @keyframes nod {
+            0% {
+                transform: translate(0, 0);
+            }
+            50% {
+                transform: translate(8px, 12px);
+            }
+            100% {
+                transform: translate(0, 0);
+            }
+        }
+        
+        .nodding {
+            animation: nod 0.2s linear;
+        }
+        
+        /* 移除响应式设计，强制单行显示 */
+        .title-container {
+            white-space: nowrap; /* 强制单行显示 */
+        }
+        
+        table {
+            white-space: nowrap; /* 强制表格内容单行显示 */
+        }
+        
+        /* 倒塌效果相关样式 */
+        .collapse-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 350px;
+            height: 500px;
+            z-index: 20; /* 提高z-index确保在SVG上方 */
+            pointer-events: none;
+            background: transparent;
+        }
+        
+        .figure {
+            z-index: 5; /* 确保SVG在Canvas下方 */
+        }
+        
+        .collapse-active .figure polygon,
+        .collapse-active .figure polyline,
+        .collapse-active .figure line,
+        .collapse-active .figure g {
+            display: none;
+        }
+        
+        /* 保留基座元素 */
+        .collapse-active .figure polygon[points*="120,460"][points*="230,460"],
+            .collapse-active .figure polygon[points*="130,450"][points*="220,450"],
+            .collapse-active .figure line[x1="130"][x2="220"],
+            .collapse-active .figure line[x1="135"][x2="215"],
+            .collapse-active .figure line[x1="140"][x2="210"] {
+                display: block !important;
+            }
+            
+            /* 深色模式样式 */
+            .dark-mode {
+                background-color: #1a1a1a !important;
+                color: #ffffff !important;
+                transition: all 0.3s ease;
+            }
+            
+            .dark-mode .svg-container {
+                filter: invert(1) hue-rotate(180deg);
+                transition: filter 0.3s ease;
+            }
+            
+            .dark-mode .info-section {
+                background-color: #2d2d2d !important;
+                color: #ffffff !important;
+                border-color: #555555 !important;
+            }
+            
+            .dark-mode .info-link {
+                background-color: #3a3a3a !important;
+                color: #ffffff !important;
+                border-color: #666666 !important;
+            }
+            
+            .dark-mode .info-link:hover {
+                background-color: #4a4a4a !important;
+                color: #ffffff !important;
+            }
+            
+            .dark-mode caption {
+                color: #ffffff !important;
+            }
+            
+            .dark-mode td {
+                color: #ffffff !important;
+            }
+        
+        .particle {
+            position: absolute;
+            background: #333;
+            border-radius: 2px;
+            pointer-events: none;
+        }
+        
+        /* 彩蛋画布样式 */
+        .easter-egg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 9999;
+            pointer-events: none;
+            background: transparent;
+            display: none;
+        }
+        
+        /* 确保在16:9比例下横向填充满整个页面 */
+        @media (min-aspect-ratio: 16/9) {
+            .easter-egg-canvas {
+                width: 100vw;
+                height: 100vh;
+                left: 0;
+                transform: none;
+            }
+        }
+        
+        /* 隐藏密码输入框样式（已移除，改为按键检测） */
+    </style>
+</head>
+<body>
+    <script>
+        // ===== 页面切换功能 =====
+        /**
+         * 切换主页、信息页和友链页的显示状态
+         * 当点击页面任意位置（除了超链接）时触发
+         */
+        function togglePage() {
+            const homePage = document.getElementById('home-page');
+            const infoPage = document.getElementById('info-page');
+            const linksPage = document.getElementById('links-page');
+            
+            // 检查当前显示的是哪个页面
+            if (homePage.style.display !== 'none') {
+                // 从主页切换到信息页
+                homePage.style.display = 'none';
+                infoPage.style.display = 'block';
+                linksPage.style.display = 'none';
+            } else if (infoPage.style.display !== 'none') {
+                // 从信息页切换到友链页
+                homePage.style.display = 'none';
+                infoPage.style.display = 'none';
+                linksPage.style.display = 'block';
+            } else {
+                // 从友链页切换回主页
+                homePage.style.display = 'block';
+                infoPage.style.display = 'none';
+                linksPage.style.display = 'none';
+            }
+        }
+            
+        // ===== 页面初始化事件 =====
+        /**
+         * 页面加载完成后初始化事件监听器
+         * 设置点击事件处理程序，实现页面切换和点头动画
+         */
+        document.addEventListener('DOMContentLoaded', function() {
+            // 为整个文档添加点击事件监听器
+            document.addEventListener('click', function(e) {
+                // 检查点击的元素是否是信息链接
+                if (!e.target.classList.contains('info-link')) {
+                    // 切换页面显示状态
+                    togglePage();
+                    
+                    // 触发SVG人物的点头动画
+                    const headGroup = document.getElementById('head-group');
+                    if (headGroup) {
+                        // 添加点头动画类
+                        headGroup.classList.add('nodding');
+                        // 200毫秒后移除动画类，以便下次触发
+                        setTimeout(() => {
+                            headGroup.classList.remove('nodding');
+                        }, 200);
+                    }
+                }
+            });
+        });
+        </script>
+        
+        <div class="container">
+            <!-- ===== SVG人物图形容器 ===== -->
+        <div class="svg-container">
+            <!-- 倒塌效果物理引擎画布 -->
+            <canvas id="collapse-canvas" class="collapse-canvas"></canvas>
+            
+            <!-- SVG人物图形 - 侧视角雕像 -->
+            <svg width="350" height="500" viewBox="0 0 350 500" xmlns="http://www.w3.org/2000/svg" class="figure">
+                <!-- ===== 雕像底座部分 ===== -->
+                <!-- 底座主体 - 深灰色 -->
+                <polygon points="120,460 230,460 240,480 110,480" 
+                         fill="#888" stroke="#666" stroke-width="2"/>
+                <!-- 底座顶部 - 浅灰色 -->
+                <polygon points="130,450 220,450 230,460 120,460" 
+                         fill="#aaa" stroke="#666" stroke-width="1"/>
+                
+                <!-- ===== 头部组部分（用于点头动画） ===== -->
+                <g id="head-group" class="head-group">
+                    <!-- ===== 帽子部分 ===== -->
+                    <!-- 黑色大遮阳帽 - 侧视角 -->
+                    <g id="hat" class="hat">
+                        <!-- 帽子主体 - 黑色填充，深灰色边框 -->
+                        <polygon points="150,80 200,85 220,95 180,95 140,90" 
+                                 fill="black" stroke="#333" stroke-width="2"/>
+                        <!-- 帽子顶部 - 黑色填充，深灰色边框 -->
+                        <polygon points="160,95 190,95 195,85 175,75 155,80" 
+                                 fill="black" stroke="#333" stroke-width="1"/>
+                    </g>
+                    
+                    <!-- 头部轮廓（不渲染，仅用于定位） -->
+                    <polygon points="160,110 180,110 185,140 180,150 160,150 155,140" 
+                             fill="none" stroke="#ddd" stroke-width="0.5" stroke-dasharray="2,2"/>
+                    
+                    <!-- 方窄黑框眼镜 - 侧视角 -->
+                    <g id="glasses">
+                        <polygon points="170,125 175,125 175,130 170,130" 
+                                 fill="none" stroke="black" stroke-width="1.5"/>
+                        <line x1="175" y1="127" x2="180" y2="127" stroke="black" stroke-width="1.5"/>
+                    </g>
+                    
+                    <!-- 脖子区域（不渲染） -->
+                    <polygon points="170,150 175,150 172,165" 
+                             fill="none" stroke="#ddd" stroke-width="0.5" stroke-dasharray="2,2"/>
+                    
+                    <!-- 头部后脑勺轮廓线 - 使用原始长度 -->
+                    <polyline points="160,110 155,140 160,150 172,165" 
+                              fill="none" stroke="#333" stroke-width="1.5"/>
+                </g>
+                
+                <!-- 黑色风衣 - 侧视角 -->
+                <polygon points="172,165 160,170 140,200 130,280 135,350 140,400 145,450 200,450 205,400 210,350 215,280 205,200 185,170" 
+                         fill="black" stroke="#333" stroke-width="2"/>
+                
+                <!-- 风衣领子 - 侧视角 -->
+                <polygon points="172,165 165,168 162,163" fill="black" stroke="#333" stroke-width="1"/>
+                
+                <!-- 风衣前襟 -->
+                <polygon points="172,165 175,170 175,280 170,280" 
+                         fill="#222" stroke="#333" stroke-width="1"/>
+                
+                <!-- 白色秋衣 - 从风衣开口处可见 -->
+                <polygon points="172,170 170,190 170,250 172,260 175,250 175,190" 
+                         fill="white" stroke="#ddd" stroke-width="1"/>
+                
+                <!-- 秋衣领子 -->
+                <polygon points="172,170 170,173 168,170" fill="white" stroke="#ddd" stroke-width="1"/>
+                
+                <!-- 黑色裤子 - 侧视角 -->
+                <polygon points="172,280 165,300 160,350 155,450 175,450 180,350 175,300" 
+                         fill="black" stroke="#333" stroke-width="1"/>
+                
+                <!-- 裤子褶皱 -->
+                <line x1="170" y1="300" x2="170" y2="330" stroke="#444" stroke-width="0.8"/>
+                <line x1="172" y1="310" x2="172" y2="340" stroke="#444" stroke-width="0.8"/>
+                
+                <!-- 侧身轮廓线 - 从脖子以下开始 -->
+                <polyline points="172,165 172,280 175,300 180,350 175,450 155,450 160,350 165,300 172,280 172,165" 
+                          fill="none" stroke="#333" stroke-width="1.5"/>
+                
+                <!-- 底座纹理 -->
+                <line x1="130" y1="465" x2="220" y2="465" stroke="#777" stroke-width="1"/>
+                <line x1="135" y1="470" x2="215" y2="470" stroke="#777" stroke-width="1"/>
+                <line x1="140" y1="475" x2="210" y2="475" stroke="#777" stroke-width="1"/>
+            </svg>
+        </div>
+        
+        <div class="title-container">
+            <div id="home-page" class="page-content">
+                <h1 class="main-title" style="font-family: '宋体', serif; font-size: 3rem; font-weight: bold; user-select: none;">Iron_Grey_的个人主页</h1>
+            </div>
+            <div id="info-page" class="page-content" style="display: none;">
+                <table class="info-table" style="float: right; border-collapse: collapse; font-family: '宋体', serif;">
+                    <caption style="text-align: right; font-size: 2.5rem; font-weight: bold; margin-bottom: 20px; font-family: '宋体', serif;">信息</caption>
+                    <tr>
+                        <td style="text-align: right; padding: 8px 0;">
+                            <a href="javascript:void(0)" class="info-link" data-url="https://blog.irongrey.top" data-copy="blog.irongrey.top" data-text="Iron_Grey_的Blog">Iron_Grey_的Blog</a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: right; padding: 8px 0;">
+                            <a href="javascript:void(0)" class="info-link" data-url="https://github.com/yellowbutton" data-copy="github.com/yellowbutton" data-text="yellowbutton@github">yellowbutton@github</a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: right; padding: 8px 0;">
+                            <a href="javascript:void(0)" class="info-link" data-url="mailto:zhaozhe2025@lzu.edu.cn" data-copy="zhaozhe2025@lzu.edu.cn" data-text="zhaozhe2025@lzu">zhaozhe2025@lzu</a>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+            <div id="links-page" class="page-content" style="display: none;">
+                <table class="info-table" style="float: right; border-collapse: collapse; font-family: '宋体', serif;">
+                    <caption style="text-align: right; font-size: 2.5rem; font-weight: bold; margin-bottom: 20px; font-family: '宋体', serif;">友链</caption>
+                    <tr>
+                        <td style="text-align: right; padding: 8px 0;">
+                            <a href="javascript:void(0)" class="info-link" data-url="https://blog.yxzl.dev/" data-copy="blog.yxzl.dev" data-text="异想之旅">异想之旅</a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: right; padding: 8px 0;">
+                            <a href="javascript:void(0)" class="info-link" data-url="https://honahec.cc/" data-copy="honahec.cc" data-text="honahec">honahec</a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: right; padding: 8px 0;">
+                            <a href="javascript:void(0)" class="info-link" data-url="https://modenc.top/" data-copy="modenc.top" data-text="modenc">modenc</a>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 彩蛋画布 -->
+    <canvas id="easter-egg-canvas" class="easter-egg-canvas"></canvas>
+    
+    <!-- 隐藏的密码输入框（已移除，改为按键检测） -->
+
+    <script>
+        // ===== 主交互功能初始化 =====
+        /**
+         * 页面加载完成后初始化所有交互功能
+         * 包括鼠标跟随、转身检测、倒塌效果等
+         */
+        document.addEventListener('DOMContentLoaded', function() {
+            // ===== 获取DOM元素引用 =====
+            const figure = document.querySelector('.figure');          // SVG人物图形
+            const glasses = document.getElementById('glasses');        // 眼镜元素
+            const hat = document.getElementById('hat');                // 帽子元素
+            const headGroup = document.getElementById('head-group');   // 头部组（用于点头动画）
+            const svgContainer = document.querySelector('.svg-container'); // SVG容器
+            
+            // ===== 交互参数配置 =====
+            // 眼镜跟随鼠标移动的限制参数
+            const maxMoveX = 15;  // 水平最大移动距离（像素）
+            const maxMoveY = 10;  // 垂直最大移动距离（像素）
+            
+            // ===== 状态变量 =====
+            // 记录当前朝向 (1为右，-1为左)
+            let currentDirection = 1;
+            
+            // 倒塌检测相关变量
+            let turnCount = 0;           // 转身次数计数器
+            let lastTurnTime = 0;        // 上次转身时间戳
+            let collapseTriggered = false; // 倒塌是否已触发
+            
+            // 物理引擎相关变量
+            let engine = null;   // Matter.js引擎实例
+            let render = null;   // 渲染器实例
+            let world = null;    // 物理世界实例
+            
+            // ===== 倒塌效果配置 =====
+            const collapseConfig = {
+                requiredTurns: 6,        // 需要转身的次数（触发倒塌）
+                timeWindow: 1000,        // 时间窗口（毫秒，在此时间内连续转身才计数）
+                enabled: true            // 是否启用倒塌效果
+            };
+            
+            // ===== 鼠标移动事件处理 =====
+            /**
+             * 处理鼠标移动事件，实现眼镜跟随和转身检测
+             * 1. 检测鼠标位置决定人物朝向
+             * 2. 统计连续转身次数，触发倒塌效果
+             * 3. 控制眼镜元素跟随鼠标移动
+             */
+            document.addEventListener('mousemove', function(e) {
+                // 获取鼠标在页面中的位置
+                const mouseX = e.clientX;
+                const mouseY = e.clientY;
+                
+                // 获取SVG容器的位置和大小，用于计算中心点
+                const svgRect = figure.getBoundingClientRect();
+                const svgCenterX = svgRect.left + svgRect.width / 2;
+                
+                // 根据鼠标位置决定是否转身（直接翻转，无动画）
+                // 鼠标在左侧则朝左(-1)，在右侧则朝右(1)
+                const newDirection = mouseX < svgCenterX ? -1 : 1;
+                
+                // ===== 转身检测逻辑 =====
+                // 检查是否发生转身且倒塌效果未触发且启用
+                if (newDirection !== currentDirection && !collapseTriggered && collapseConfig.enabled) {
+                    const currentTime = Date.now();
+                    
+                    // 检查是否在时间窗口内连续转身
+                    if (currentTime - lastTurnTime < collapseConfig.timeWindow) {
+                        turnCount++; // 在时间窗口内，增加计数
+                    } else {
+                        turnCount = 1; // 超出时间窗口，重新开始计数
+                    }
+                    
+                    lastTurnTime = currentTime; // 更新上次转身时间
+                    
+                    // 检查是否达到触发倒塌的转身次数
+                    if (turnCount >= collapseConfig.requiredTurns) {
+                        collapseTriggered = true; // 标记倒塌已触发
+                        triggerCollapse();        // 执行倒塌效果
+                    }
+                }
+                
+                // ===== 应用转身效果 =====
+                // 如果朝向发生变化，应用水平翻转
+                if (newDirection !== currentDirection) {
+                    figure.style.transform = newDirection === -1 ? 'scaleX(-1)' : 'scaleX(1)';
+                    currentDirection = newDirection;
+                }
+                
+                // ===== 眼镜跟随鼠标移动 =====
+                // 将鼠标位置归一化到[-1, 1]范围
+                const normalizedX = (mouseX / window.innerWidth) * 2 - 1; // -1到1
+                const normalizedY = (mouseY / window.innerHeight) * 2 - 1; // -1到1
+                
+                // 应用移动限制，考虑转身方向
+                const moveX = normalizedX * maxMoveX * currentDirection;
+                const moveY = normalizedY * maxMoveY;
+                
+                // 应用平移变换到眼镜元素
+                glasses.style.transform = `translate(${moveX}px, ${moveY}px)`;
+            });
+            
+            // ===== 帽子交互功能 =====
+            /**
+             * 帽子点击事件 - 触发飞行动画
+             * 点击帽子时播放飞行动画，不触发页面切换
+             */
+            hat.addEventListener('click', function(e) {
+                e.stopPropagation(); // 阻止事件冒泡，避免触发页面切换
+                
+                // 添加飞行动画类，触发CSS动画
+                hat.classList.add('hat-flying');
+                
+                // 动画结束后移除类，以便下次点击可以重新触发
+                setTimeout(() => {
+                    hat.classList.remove('hat-flying');
+                }, 1000); // 动画持续1秒
+            });
+            
+            // ===== 帽子悬停效果 =====
+            // 设置帽子鼠标样式为指针，提示可点击
+            hat.style.cursor = 'pointer';
+            
+            // 鼠标悬停时增加亮度
+            hat.addEventListener('mouseenter', function() {
+                hat.style.filter = 'brightness(1.2)';
+            });
+            
+            // 鼠标离开时恢复原始亮度
+            hat.addEventListener('mouseleave', function() {
+                hat.style.filter = 'brightness(1)';
+            });
+            
+            // 注意：单独的头部点击事件已被移除
+            // 现在点头动画由页面切换触发器统一控制
+            
+            // ===== 倒塌效果触发函数 =====
+            /**
+             * 触发倒塌效果
+             * 切换到深色模式，初始化物理引擎，创建倒塌碎片并启动物理模拟
+             */
+            function triggerCollapse() {
+                console.log('触发倒塌效果');
+                
+                // 切换到深色模式，营造倒塌氛围
+                document.body.classList.add('dark-mode');
+                
+                // 先初始化物理引擎
+                initPhysicsEngine();
+                
+                // 等待一帧确保物理引擎已初始化
+                setTimeout(() => {
+                    // 创建倒塌碎片
+                    createCollapseParticles();
+                    
+                    // 添加倒塌动画类（CSS会自动隐藏非基座元素）
+                    document.querySelector('.svg-container').classList.add('collapse-active');
+                    
+                    console.log('倒塌效果已触发，物理引擎运行中');
+                }, 100);
+            }
+            
+            // ===== 物理引擎初始化函数 =====
+            /**
+             * 初始化Matter.js物理引擎
+             * 创建引擎、渲染器、地面碰撞体，并启动物理模拟
+             */
+            function initPhysicsEngine() {
+                console.log('初始化物理引擎');
+                
+                // 获取Canvas元素
+                const canvas = document.getElementById('collapse-canvas');
+                console.log('Canvas元素:', canvas);
+                
+                // ===== Canvas样式设置 =====
+                // 确保Canvas可见且正确设置
+                canvas.style.display = 'block';
+                canvas.style.visibility = 'visible';
+                canvas.style.position = 'absolute';
+                canvas.style.top = '0';
+                canvas.style.left = '0';
+                canvas.style.zIndex = '20'; // 确保在SVG之上
+                canvas.style.pointerEvents = 'none'; // 不接收鼠标事件
+                canvas.style.backgroundColor = 'transparent'; // 透明背景
+                
+                // ===== 创建物理引擎 =====
+                engine = Matter.Engine.create({
+                    gravity: { x: 0, y: 0.05 } // 轻微向下重力
+                });
+                world = engine.world;
+                
+                // ===== 创建渲染器 =====
+                render = Matter.Render.create({
+                    canvas: canvas,
+                    engine: engine,
+                    options: {
+                        width: 350, // 画布宽度
+                        height: 500, // 画布高度
+                        wireframes: false, // 显示实体而非线框
+                        background: 'transparent', // 透明背景
+                        pixelRatio: 1, // 像素比例
+                        showAngleIndicator: false, // 不显示角度指示器
+                        showCollisions: false, // 不显示碰撞指示
+                        showVelocity: false // 不显示速度指示
+                    }
+                });
+                
+                // ===== 创建地面碰撞体 =====
+                // 地面位置与基座最底部线完全对齐（Y=482）
+                const ground = Matter.Bodies.rectangle(175, 482, 350, 10, {
+                    isStatic: true, // 静态物体，不会移动
+                    render: {
+                        fillStyle: 'transparent', // 透明填充
+                        strokeStyle: 'transparent' // 透明边框
+                    }
+                });
+                Matter.World.add(world, ground);
+                
+                // ===== 启动渲染器 =====
+                Matter.Render.run(render);
+                console.log('渲染器启动状态:', render);
+                
+                // ===== 启动物理引擎 =====
+                Matter.Engine.run(engine);
+                console.log('物理引擎已启动');
+                
+                // 强制重绘Canvas，确保初始状态正确显示
+                setTimeout(() => {
+                    Matter.Render.world(render);
+                }, 50);
+            }
+            
+            // ===== 倒塌碎片创建函数 =====
+            /**
+             * 创建倒塌效果的物理碎片
+             * 基于SVG元素创建精确的物理体，模拟人物倒塌效果
+             */
+            function createCollapseParticles() {
+                console.log('开始创建倒塌碎片');
+                
+                // 获取SVG中所有需要倒塌的元素（除了灰色基座）
+                const svgElements = document.querySelectorAll('svg polygon, svg polyline, svg line, svg g');
+                console.log('找到SVG元素数量:', svgElements.length);
+                
+                // ===== 基座元素排除列表 =====
+                // 定义需要排除的基座元素选择器，确保基座不会倒塌
+                const excludeSelectors = [
+                    'polygon[points*="120,460"][points*="230,460"]', // 底座多边形
+                    'polygon[points*="130,450"][points*="220,450"]', // 底座上部
+                    'line[x1="130"][x2="220"]', // 底座纹理线
+                    'line[x1="135"][x2="215"]', // 底座纹理线
+                    'line[x1="140"][x2="210"]'  // 底座纹理线
+                ];
+                
+                let createdBodies = 0;
+                
+                // 为每个SVG元素创建物理体
+                svgElements.forEach(element => {
+                    // 检查是否是需要排除的基座元素
+                    let isBase = false;
+                    for (const selector of excludeSelectors) {
+                        if (element.matches(selector)) {
+                            isBase = true;
+                            break;
+                        }
+                    }
+                    
+                    if (isBase) {
+                        console.log('跳过基座元素:', element.tagName);
+                        return; // 跳过基座元素
+                    }
+                    
+                    // 获取元素的位置和大小
+                    const bbox = element.getBBox();
+                    const centerX = bbox.x + bbox.width / 2;
+                    const centerY = bbox.y + bbox.height / 2;
+                    
+                    console.log('处理元素:', element.tagName, '位置:', centerX, centerY);
+                    
+                    // 根据元素类型创建不同形状的物理体
+                    let body;
+                    
+                    if (element.tagName === 'polygon' || element.tagName === 'polyline') {
+                        // 多边形元素 - 创建精确的多边形物理体
+                        const points = element.getAttribute('points').split(' ').map(point => {
+                            const [x, y] = point.split(',').map(coord => parseFloat(coord));
+                            return { x: x - centerX, y: y - centerY }; // 转换为相对坐标
+                        });
+                        
+                        // 检查多边形面积，只对真正大的多边形进行分割（面积 > 8000）
+                        const area = bbox.width * bbox.height;
+                        if (area > 8000) {
+                            console.log('分割大多边形:', element.tagName, '面积:', area);
+                            
+                            // 将多边形水平分割成3个部分，保持原始形状
+                            const segmentWidth = bbox.width / 3;
+                            
+                            for (let i = 0; i < 3; i++) {
+                                const segmentXStart = bbox.x + i * segmentWidth;
+                                const segmentXEnd = segmentXStart + segmentWidth;
+                                
+                                // 筛选在当前分段内的点
+                                const segmentPoints = points.filter(point => {
+                                    const absoluteX = point.x + centerX;
+                                    return absoluteX >= segmentXStart && absoluteX <= segmentXEnd;
+                                });
+                                
+                                if (segmentPoints.length > 0) {
+                                    // 计算分段中心
+                                    const segmentCenterX = segmentXStart + segmentWidth / 2;
+                                    const segmentCenterY = centerY;
+                                    
+                                    // 创建分段的多边形物理体
+                                    const segmentBody = Matter.Bodies.fromVertices(segmentCenterX, segmentCenterY, [segmentPoints], {
+                                        restitution: 0.2,
+                                        friction: 0.2,
+                                        density: 0.002,
+                                        render: { 
+                                            fillStyle: element.getAttribute('fill') || '#333',
+                                            strokeStyle: element.getAttribute('stroke') || '#666',
+                                            lineWidth: 2
+                                        }
+                                    });
+                                    
+                                    // 给碎片一些初始速度（更温和）
+                                    Matter.Body.setVelocity(segmentBody, {
+                                        x: (Math.random() - 0.5) * 0.3, // 进一步降低水平速度
+                                        y: (Math.random() - 0.5) * 0.2 - 0.05 // 进一步降低垂直速度
+                                    });
+                                    
+                                    Matter.Body.setAngularVelocity(segmentBody, (Math.random() - 0.5) * 0.01);
+                                    Matter.World.add(world, segmentBody);
+                                    createdBodies++;
+                                }
+                            }
+                        } else {
+                            // 正常大小的多边形，创建原始形状
+                            body = Matter.Bodies.fromVertices(centerX, centerY, [points], {
+                                restitution: 0.3,
+                                friction: 0.1,
+                                density: 0.001,
+                                render: { 
+                                    fillStyle: element.getAttribute('fill') || '#333',
+                                    strokeStyle: element.getAttribute('stroke') || '#666',
+                                    lineWidth: 2
+                                }
+                            });
+                        }
+                    } else if (element.tagName === 'line') {
+                        // 线条元素 - 创建精确的线条物理体
+                        const x1 = parseFloat(element.getAttribute('x1'));
+                        const y1 = parseFloat(element.getAttribute('y1'));
+                        const x2 = parseFloat(element.getAttribute('x2'));
+                        const y2 = parseFloat(element.getAttribute('y2'));
+                        
+                        // 创建细长的矩形来模拟线条
+                        const length = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+                        const angle = Math.atan2(y2 - y1, x2 - x1);
+                        
+                        body = Matter.Bodies.rectangle(centerX, centerY, length, 1, {
+                            angle: angle,
+                            restitution: 0.3,
+                            friction: 0.1,
+                            density: 0.001,
+                            render: { 
+                                fillStyle: element.getAttribute('stroke') || '#333',
+                                strokeStyle: element.getAttribute('stroke') || '#666',
+                                lineWidth: 1
+                            }
+                        });
+                    } else if (element.tagName === 'g') {
+                        // 组元素 - 跳过处理，避免重复创建物理体
+                        console.log('跳过组元素:', element.id || 'unnamed group');
+                        return;
+                    }
+                    
+                    if (body) {
+                        // 根据元素大小调整爆炸强度（更小的分母，更温和的大小因子）
+                        const sizeFactor = Math.min(bbox.width * bbox.height / 10000, 1); // 大小因子，最大为1
+                        
+                        // 给碎片一些初始速度，模拟倒塌效果（根据大小调整，更温和）
+                        Matter.Body.setVelocity(body, {
+                            x: (Math.random() - 0.5) * 0.4 * sizeFactor, // 进一步降低水平速度
+                            y: (Math.random() - 0.5) * 0.2 * sizeFactor - 0.05 // 进一步降低垂直速度
+                        });
+                        
+                        // 添加一些旋转速度（根据大小调整，更温和）
+                        Matter.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.01 * sizeFactor); // 进一步降低旋转速度
+                        
+                        Matter.World.add(world, body);
+                        createdBodies++;
+                        console.log('成功创建物理体:', element.tagName, '大小因子:', sizeFactor.toFixed(2));
+                    } else {
+                        console.log('无法创建物理体:', element.tagName);
+                    }
+                });
+                
+                console.log('总共创建了', createdBodies, '个物理体');
+            }
+            
+            // ===== 文本选择禁用 =====
+            // 为所有文本和标题区域添加禁止选中样式，提升用户体验
+            document.querySelectorAll('h1, caption, td, a').forEach(element => {
+                element.style.userSelect = 'none';
+            });
+            
+            // ===== 信息链接点击事件 =====
+            /**
+             * 为信息链接添加点击事件
+             * 点击时复制指定内容到剪贴板，然后打开对应链接
+             */
+            document.querySelectorAll('.info-link').forEach(link => {
+                link.addEventListener('click', function(e) {
+                    e.stopPropagation(); // 阻止事件冒泡，避免触发点头动画
+                    
+                    const url = this.getAttribute('data-url');
+                    const copyContent = this.getAttribute('data-copy');
+                    
+                    // ===== 创建临时文本域用于复制 =====
+                    const textarea = document.createElement('textarea');
+                    textarea.value = copyContent;
+                    textarea.style.position = 'fixed';
+                    textarea.style.opacity = '0';
+                    document.body.appendChild(textarea);
+                    textarea.select();
+                    
+                    try {
+                        // 复制指定内容到剪贴板
+                        document.execCommand('copy');
+                        
+                        // ===== 打开对应链接 =====
+                        setTimeout(() => {
+                            if (url.startsWith('mailto:')) {
+                                window.location.href = url; // 邮件链接直接跳转
+                            } else {
+                                window.open(url, '_blank'); // 其他链接在新窗口打开
+                            }
+                        }, 100); // 短暂延迟确保复制操作完成
+                    } catch (err) {
+                        console.error('复制失败:', err);
+                        // 即使复制失败也打开链接，确保功能可用性
+                        if (url.startsWith('mailto:')) {
+                            window.location.href = url;
+                        } else {
+                            window.open(url, '_blank');
+                        }
+                    } finally {
+                        // ===== 清理临时元素 =====
+                        document.body.removeChild(textarea);
+                    }
+                });
+            });
+        });
+        
+        // ===== 彩蛋功能实现 =====
+        /**
+         * 按键检测彩蛋功能
+         * 通过按键输入特定密码触发山水画显示效果
+         */
+        (function() {
+            'use strict';
+            
+            // ===== 彩蛋配置 =====
+            const easterEggConfig = {
+                targetPassword: 'irongrey', // 简化密码，避免Shift键
+                currentInput: '', // 当前按键输入
+                activated: false // 是否已激活
+            };
+            
+            // ===== 获取DOM元素 =====
+            const canvas = document.getElementById('easter-egg-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // ===== 画布大小调整函数 =====
+            /**
+             * 根据窗口大小调整画布尺寸和位置
+             * 确保在任何比例下都横向填充满整个页面
+             */
+            function resizeCanvas() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+                
+                // ===== 始终全屏显示 =====
+                // 在任何比例下都使用视口宽度和高度
+                canvas.style.width = '100vw';
+                canvas.style.height = '100vh';
+                canvas.style.left = '0';
+                canvas.style.transform = 'none';
+            }
+            
+            // ===== 画布初始化 =====
+            // 初始化画布大小
+            resizeCanvas();
+            // 监听窗口大小变化，实时调整画布
+            window.addEventListener('resize', resizeCanvas);
+            
+            // ===== 按键检测事件 =====
+            // 监听键盘按键事件
+            document.addEventListener('keydown', function(e) {
+                // 如果彩蛋已激活，不处理按键
+                if (easterEggConfig.activated) return;
+                
+                // 只处理字母键（避免特殊键干扰）
+                if (e.key.length === 1 && /[a-z]/i.test(e.key)) {
+                    // 将按键转换为小写，避免大小写问题
+                    const key = e.key.toLowerCase();
+                    
+                    // 添加到当前输入
+                    easterEggConfig.currentInput += key;
+                    
+                    // 检查是否匹配目标密码
+                    if (easterEggConfig.currentInput === easterEggConfig.targetPassword) {
+                        easterEggConfig.activated = true;
+                        activateEasterEgg();
+                    } else if (!easterEggConfig.targetPassword.startsWith(easterEggConfig.currentInput)) {
+                        // 如果当前输入与密码不匹配，重置输入
+                        easterEggConfig.currentInput = '';
+                    }
+                }
+            });
+            
+            // ===== 彩蛋激活函数 =====
+            /**
+             * 激活彩蛋功能
+             * 显示画布并根据当前模式绘制相应的山水景观
+             */
+            function activateEasterEgg() {
+                console.log('彩蛋激活！');
+                
+                // 显示画布
+                canvas.style.display = 'block';
+                
+                // ===== 根据当前模式绘制山水 =====
+                // 根据当前模式绘制不同的山水
+                if (document.body.classList.contains('dark-mode')) {
+                    drawDarkModeLandscape(); // 深色模式山水
+                } else {
+                    drawLightModeLandscape(); // 浅色模式山水
+                }
+                
+                // 直接显示，不添加淡入效果
+                canvas.style.opacity = '1';
+            }
+            
+            // ===== 浅色模式山水绘制函数 =====
+            /**
+             * 绘制浅色模式山水景观
+             * 包含灰色河流和黑色山脉装饰
+             */
+            function drawLightModeLandscape() {
+                // 清除画布
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // ===== 绘制灰色河流 =====
+                // 底部窄栏，高度为屏幕高度的5%
+                const riverHeight = canvas.height * 0.05;
+                const riverY = canvas.height - riverHeight;
+                
+                // 使用不透明的灰色填充
+                ctx.fillStyle = '#B0B0B0';
+                ctx.fillRect(0, riverY, canvas.width, riverHeight);
+                
+                // 添加简单的水平分割线
+                ctx.strokeStyle = '#A0A0A0';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, riverY);
+                ctx.lineTo(canvas.width, riverY);
+                ctx.stroke();
+                
+                // ===== 绘制黑色山脉装饰 =====
+                // 稍微复杂，高度提高100%，再靠右一点
+                const mountainHeight = canvas.height * 0.4; // 山体高度提高100%
+                const mountainY = canvas.height - mountainHeight; // 从页面最底部开始
+                
+                // ===== 第一座山（最左边，最矮） =====
+                ctx.fillStyle = '#101010'; // 深黑色
+                ctx.beginPath();
+                ctx.moveTo(canvas.width * 0.65, mountainY + mountainHeight); // 底部起点
+                ctx.lineTo(canvas.width * 0.7, mountainY + mountainHeight * 0.7); // 缓坡上升
+                ctx.lineTo(canvas.width * 0.75, mountainY + mountainHeight * 0.5); // 山峰1
+                ctx.lineTo(canvas.width * 0.8, mountainY + mountainHeight * 0.6); // 缓坡下降
+                ctx.lineTo(canvas.width * 0.85, mountainY + mountainHeight); // 底部终点
+                ctx.closePath();
+                ctx.fill();
+                
+                // ===== 第二座山（中间，中等高度） =====
+                ctx.fillStyle = '#202020'; // 中等黑色
+                ctx.beginPath();
+                ctx.moveTo(canvas.width * 0.75, mountainY + mountainHeight); // 底部起点
+                ctx.lineTo(canvas.width * 0.8, mountainY + mountainHeight * 0.6); // 缓坡上升
+                ctx.lineTo(canvas.width * 0.85, mountainY + mountainHeight * 0.3); // 山峰2
+                ctx.lineTo(canvas.width * 0.9, mountainY + mountainHeight * 0.4); // 缓坡下降
+                ctx.lineTo(canvas.width * 0.95, mountainY + mountainHeight); // 底部终点
+                ctx.closePath();
+                ctx.fill();
+                
+                // ===== 第三座山（最右边，最高，确保在屏幕内） =====
+                ctx.fillStyle = '#303030'; // 浅黑色
+                ctx.beginPath();
+                ctx.moveTo(canvas.width * 0.85, mountainY + mountainHeight); // 底部起点
+                ctx.lineTo(canvas.width * 0.9, mountainY + mountainHeight * 0.5); // 缓坡上升
+                ctx.lineTo(canvas.width * 0.95, mountainY + mountainHeight * 0.1); // 山峰3（在屏幕内）
+                ctx.lineTo(canvas.width * 0.98, mountainY + mountainHeight * 0.3); // 缓坡下降
+                ctx.lineTo(canvas.width * 1.1, mountainY + mountainHeight); // 底部终点
+                ctx.closePath();
+                ctx.fill();
+            }
+            
+            // ===== 深色模式山水绘制函数 =====
+            /**
+             * 绘制深色模式山水景观
+             * 包含白色水域和灰色山脉装饰
+             */
+            function drawDarkModeLandscape() {
+                // 清除画布
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // ===== 绘制白色水域 =====
+                // 底部窄栏，高度为屏幕高度的5%
+                const waterHeight = canvas.height * 0.05;
+                const waterY = canvas.height - waterHeight;
+                
+                // 使用更白的颜色填充
+                ctx.fillStyle = '#F0F0F0';
+                ctx.fillRect(0, waterY, canvas.width, waterHeight);
+                
+                // 添加简单的水平分割线
+                ctx.strokeStyle = '#E0E0E0';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, waterY);
+                ctx.lineTo(canvas.width, waterY);
+                ctx.stroke();
+                
+                // ===== 绘制灰色山脉装饰 =====
+                // 稍微复杂，高度提高100%，再靠右一点
+                const mountainHeight = canvas.height * 0.4; // 山体高度提高100%
+                const mountainY = canvas.height - mountainHeight; // 从页面最底部开始
+                
+                // ===== 第一座山（最左边，最矮） =====
+                ctx.fillStyle = '#606060'; // 深灰色
+                ctx.beginPath();
+                ctx.moveTo(canvas.width * 0.65, mountainY + mountainHeight); // 底部起点
+                ctx.lineTo(canvas.width * 0.7, mountainY + mountainHeight * 0.7); // 缓坡上升
+                ctx.lineTo(canvas.width * 0.75, mountainY + mountainHeight * 0.5); // 山峰1
+                ctx.lineTo(canvas.width * 0.8, mountainY + mountainHeight * 0.6); // 缓坡下降
+                ctx.lineTo(canvas.width * 0.85, mountainY + mountainHeight); // 底部终点
+                ctx.closePath();
+                ctx.fill();
+                
+                // ===== 第二座山（中间，中等高度） =====
+                ctx.fillStyle = '#707070'; // 中等灰色
+                ctx.beginPath();
+                ctx.moveTo(canvas.width * 0.75, mountainY + mountainHeight); // 底部起点
+                ctx.lineTo(canvas.width * 0.8, mountainY + mountainHeight * 0.6); // 缓坡上升
+                ctx.lineTo(canvas.width * 0.85, mountainY + mountainHeight * 0.3); // 山峰2
+                ctx.lineTo(canvas.width * 0.9, mountainY + mountainHeight * 0.4); // 缓坡下降
+                ctx.lineTo(canvas.width * 0.95, mountainY + mountainHeight); // 底部终点
+                ctx.closePath();
+                ctx.fill();
+                
+                // ===== 第三座山（最右边，最高，确保在屏幕内） =====
+                ctx.fillStyle = '#808080'; // 浅灰色
+                ctx.beginPath();
+                ctx.moveTo(canvas.width * 0.85, mountainY + mountainHeight); // 底部起点
+                ctx.lineTo(canvas.width * 0.9, mountainY + mountainHeight * 0.5); // 缓坡上升
+                ctx.lineTo(canvas.width * 0.95, mountainY + mountainHeight * 0.1); // 山峰3（在屏幕内）
+                ctx.lineTo(canvas.width * 0.98, mountainY + mountainHeight * 0.3); // 缓坡下降
+                ctx.lineTo(canvas.width * 1.1, mountainY + mountainHeight); // 底部终点
+                ctx.closePath();
+                ctx.fill();
+            }
+        })();
+    </script>
+</body>
+</html>
